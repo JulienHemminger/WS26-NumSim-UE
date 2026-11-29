@@ -26,6 +26,8 @@ const FieldVariable& StaggeredGrid::v() const { return v_; }
 
 const FieldVariable& StaggeredGrid::p() const { return p_; }
 
+const FieldVariable& StaggeredGrid::rhs() const { return rhs_; }
+
 double StaggeredGrid::dx() const { return meshWidth_[0]; }
 
 double StaggeredGrid::dy() const { return meshWidth_[1]; }
