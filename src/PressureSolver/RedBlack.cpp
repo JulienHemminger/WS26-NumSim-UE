@@ -13,7 +13,7 @@ double RedBlack::calculateResidual() {
     // std::endl;
 
     // cell size
-    const double dx = discretization_->dx();  // Verstehen, was gemacht wurde
+    const double dx = discretization_->dx();
     const double dy = discretization_->dy();
     const double dx2 = dx * dx;
     const double dy2 = dy * dy;
