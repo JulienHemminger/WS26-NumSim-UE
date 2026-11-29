@@ -43,7 +43,6 @@ void ComputationParallel::runSimulation() {
     // profiling start
     double TOTAL_START_TIME = MPI_Wtime();
 
-    // the steps correspond to the steps in our algorithm in the overleaf or docs/numsim-algos.tex
     while (currentTime < settings_.endTime) {
         // step 1: set the boundary values / exchange the final velocities at the borders
         applyBoundaryValues();
@@ -78,16 +77,11 @@ void ComputationParallel::runSimulation() {
         // profiling start
         START_TIME = MPI_Wtime();
 
-        //// step 9: write output
-        // if (std::floor(currentTime) == currentTime || currentTime == settings_.endTime)  // TODO
-        //{
-        //     // std::cout << "Writing output..." << std::endl;
-        //     outputWriterParaviewParallel_->writeFile(currentTime);
-        //     outputWriterTextParallel_->writeFile(currentTime);
-        // }
-
-        outputWriterParaviewParallel_->writeFile(currentTime);
-        outputWriterTextParallel_->writeFile(currentTime);
+        // step 9: write output
+        if (std::floor(currentTime) == currentTime || currentTime == settings_.endTime) {
+            // std::cout << "Writing output..." << std::endl;
+            outputWriterParaviewParallel_->writeFile(currentTime);
+        }
 
         // profiling sum
         partitioning_->DURATION_OUTPUT += MPI_Wtime() - START_TIME;
@@ -136,14 +130,14 @@ void ComputationParallel::computeTimeStepWidthParallel(double currentTime) {
     // profiling sum
     partitioning_->DURATION_COMMUNICATION_REDUCE += MPI_Wtime() - START_TIME;
 
-    //// if necessary adapt so that every full second is reached
-    // if (std::floor(currentTime + dt_global * 1.25) ==
-    //     std::floor(currentTime) +
-    //         1)  // increase dt_global to avoid numerically instable small time steps
-    //{
-    //     dt_global = (double)(std::floor(currentTime) + 1) -
-    //                 currentTime;  // currentTime hits exactly next second
-    // }
+    // if necessary adapt so that every full second is reached
+    if (std::floor(currentTime + dt_global * 1.25) ==
+        std::floor(currentTime) +
+            1)  // increase dt_global to avoid numerically instable small time steps
+    {
+        dt_global = (double)(std::floor(currentTime) + 1) -
+                    currentTime;  // currentTime hits exactly next second
+    }
 
     // or if necessary set currentTime + dt_ to endTime
     if (currentTime + dt_global > settings_.endTime) {

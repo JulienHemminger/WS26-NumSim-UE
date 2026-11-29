@@ -20,8 +20,8 @@ double RedBlack::calculateResidual() {
 
     double res_local = 0.0;
 
-    for (int i = 0; i < discretization_->nCells()[0]; i++) {
-        for (int j = 0; j < discretization_->nCells()[1]; j++) {
+    for (int j = 0; j < discretization_->nCells()[1]; j++) {
+        for (int i = 0; i < discretization_->nCells()[0]; i++) {
             // calculate residual
             double pxx = (discretization_->p(i - 1, j) - 2.0 * discretization_->p(i, j) +
                           discretization_->p(i + 1, j)) /

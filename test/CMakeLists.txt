@@ -14,7 +14,7 @@ function(add_reference_test scenario test_id)
 
     add_test(
         NAME Run${test_id}
-        COMMAND $<TARGET_FILE:numsim> "${input_file}"
+        COMMAND $<TARGET_FILE:numsim_parallel> "${input_file}"
     )
     set_tests_properties(Run${test_id} PROPERTIES
         DEPENDS Clean${test_id}
