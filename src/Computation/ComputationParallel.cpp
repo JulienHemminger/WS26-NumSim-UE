@@ -331,11 +331,13 @@ void ComputationParallel::exchangePreliminaryVelocityHalosHorizontal() {
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
     partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
-    if (!partitioning_->ownPartitionContainsLeftBoundary()) {
-        index = 0;
-        for (int j = jBegin; j < jEnd; j++) {
-            discretization_->f(discretization_->uIBegin(), j) = receive[index++];
-        }
+    if (partitioning_->ownPartitionContainsLeftBoundary()) {
+        return
+    }
+
+    index = 0;
+    for (int j = jBegin; j < jEnd; j++) {
+        discretization_->f(discretization_->uIBegin(), j) = receive[index++];
     }
 }
 
@@ -357,11 +359,13 @@ void ComputationParallel::exchangePreliminaryVelocityHalosVertical() {
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
     partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
-    if (!partitioning_->ownPartitionContainsBottomBoundary()) {
-        index = 0;
-        for (int i = iBegin; i < iEnd; i++) {
-            discretization_->g(i, discretization_->vJBegin()) = receive[index++];
-        }
+    if (partitioning_->ownPartitionContainsBottomBoundary()) {
+        return;
+    }
+
+    index = 0;
+    for (int i = iBegin; i < iEnd; i++) {
+        discretization_->g(i, discretization_->vJBegin()) = receive[index++];
     }
 }
 
