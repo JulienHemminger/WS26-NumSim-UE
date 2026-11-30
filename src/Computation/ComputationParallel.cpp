@@ -368,46 +368,38 @@ void ComputationParallel::exchangePreliminaryVelocityHalosVertical() {
 }
 
 void ComputationParallel::applyBoundaryValuesLeft() {
-    //  u
     for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
+        //  u
         discretization_->u(discretization_->uIBegin(), j) = settings_.dirichletBcLeft[0];
-    }
-    // v
-    for (int j = discretization_->vJBegin(); j < discretization_->vJEnd(); j++) {
-        discretization_->v(discretization_->vIBegin(), j) =
-            2. * settings_.dirichletBcLeft[1] -
-            discretization_->v(discretization_->vIBegin() + 1, j);
-    }
-    // f
-    for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
+        //  f
         discretization_->f(discretization_->uIBegin(), j) =
             discretization_->u(discretization_->uIBegin(), j);
     }
-    // g
     for (int j = discretization_->vJBegin(); j < discretization_->vJEnd(); j++) {
+        //  v
+        discretization_->v(discretization_->vIBegin(), j) =
+            2. * settings_.dirichletBcLeft[1] -
+            discretization_->v(discretization_->vIBegin() + 1, j);
+        //  g
         discretization_->g(discretization_->vIBegin(), j) =
             discretization_->v(discretization_->vIBegin(), j);
     }
 }
 
 void ComputationParallel::applyBoundaryValuesRight() {
-    // u
     for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
+        //  u
         discretization_->u(discretization_->uIEnd() - 1, j) = settings_.dirichletBcRight[0];
-    }
-    // v
-    for (int j = discretization_->vJBegin(); j < discretization_->vJEnd(); j++) {
-        discretization_->v(discretization_->vIEnd() - 1, j) =
-            2. * settings_.dirichletBcRight[1] -
-            discretization_->v(discretization_->vIEnd() - 2, j);
-    }
-    // f
-    for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
+        //  f
         discretization_->f(discretization_->uIEnd() - 1, j) =
             discretization_->u(discretization_->uIEnd() - 1, j);
     }
-    // g
     for (int j = discretization_->vJBegin(); j < discretization_->vJEnd(); j++) {
+        //  v
+        discretization_->v(discretization_->vIEnd() - 1, j) =
+            2. * settings_.dirichletBcRight[1] -
+            discretization_->v(discretization_->vIEnd() - 2, j);
+        //  g
         discretization_->g(discretization_->vIEnd() - 1, j) =
             discretization_->v(discretization_->vIEnd() - 1, j);
     }
