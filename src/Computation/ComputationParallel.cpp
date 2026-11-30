@@ -71,8 +71,6 @@ void ComputationParallel::runSimulation() {
 
         // step 7: calculate the final velocities
         computeVelocities();
-        exchangeVelocityHalosHorizontal();
-        exchangeVelocityHalosVertical();
 
         // profiling start
         START_TIME = MPI_Wtime();
