@@ -11,6 +11,17 @@ cmake -DCMAKE_BUILD_TYPE=Release ..
 make install
 ```
 
+You can also run cmake with
+Bash
+
+```
+rm -rf build
+mkdir -p build && cd build
+cmake -DCMAKE_BUILD_TYPE=Debug -DPROFILE=ON -DNUMSIM_FAST_MATH=OFF ..
+make install
+```
+This will reduce the speed of the program by a lot, but will create runtime statistics
+
 ### 2. Run scenario0 (driven cavity) and compare outputs to reference
 
 Bash
@@ -21,6 +32,14 @@ Bash
 cd ..
 python3 test/tools/compare_vti_outputs.py build/out test/0_driven_cavity/reference_output
 python3 test/tools/compare_txt_outputs.py build/out test/0_driven_cavity/reference_output
+```
+
+You can visualize the runtime statistics via
+Bash
+
+```
+gprof numsim_parallel > out1.txt
+gprof -l numsim_parallel > out2.txt
 ```
 
 ### Troubleshooting
