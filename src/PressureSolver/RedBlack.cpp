@@ -68,9 +68,12 @@ void RedBlack::solve() {
     // cell size
     double dy = discretization_->dy();
     double dx = discretization_->dx();
-    double dx2 = pow(dx, 2);
-    double dy2 = pow(dy, 2);
+    double dx2 = dx * dx;
+    double dy2 = dy * dy;
+    double dx2Inv = 1 / dx2;
+    double dy2Inv = 1 / dy2;
     double factor = (dx2 * dy2) / (2.0 * (dx2 + dy2));
+    double epsilon2 = epsilon_ * epsilon_;
 
     int iteration = 0;
 
@@ -80,31 +83,18 @@ void RedBlack::solve() {
     // std::cout << "Starting with RedBlack iterations... " << std::endl;
 
     // iterate through grid
-    while (iteration < maximumNumberOfIterations_ && res > pow(epsilon_, 2)) {
+    while (iteration < maximumNumberOfIterations_ && res > epsilon2) {
         // std::cout << "Iter: " << iteration << std::endl;
+
         // Black Solver
         // one half solver iteration
         for (int j = 0; j < discretization_->nCells()[1]; j++) {
             // if is an even row, we start with the first column, else second
             if (j % 2 == 0) {
-                for (int i = 0; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(0, j, dx2Inv, dy2Inv, factor);
 
             } else {
-                for (int i = 1; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(1, j, dx2Inv, dy2Inv, factor);
             }
         }
         // apply the horizontal exchange first such that the boundary values are set correctly
@@ -115,25 +105,12 @@ void RedBlack::solve() {
         // Red Solver
         // one half solver iteration
         for (int j = 0; j < discretization_->nCells()[1]; j++) {
+            // if is an even row, we start with the second column, else first
             if (j % 2 == 0) {
-                for (int i = 1; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(1, j, dx2Inv, dy2Inv, factor);
 
             } else {
-                for (int i = 0; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(0, j, dx2Inv, dy2Inv, factor);
             }
         }
 
@@ -148,6 +125,16 @@ void RedBlack::solve() {
 
     // std::cout << "RedBlack: " << iteration << " with a residuum of " << res << " from target " <<
     // std::pow(epsilon_,2) << std::endl;
+}
+
+// iterates over a row in red black mode, so it skips every second cell
+void RedBlack::redBlackIteration(int startIndex, int j, double dx2Inv, double dy2Inv,
+                                 double factor) {
+    for (int i = startIndex; i < discretization_->nCells()[0]; i = i + 2) {
+        double sum_x = (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) * dx2Inv;
+        double sum_y = (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) * dy2Inv;
+        discretization_->p(i, j) = factor * (sum_x + sum_y - discretization_->rhs(i, j));
+    }
 }
 
 // for testing of boundary, communications and red black pattern

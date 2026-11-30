@@ -332,7 +332,7 @@ void ComputationParallel::exchangePreliminaryVelocityHalosHorizontal() {
     partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (partitioning_->ownPartitionContainsLeftBoundary()) {
-        return
+        return;
     }
 
     index = 0;
