@@ -279,13 +279,13 @@ void RedBlack::exchange(int rankCorrespondent, int indexToSend, int indexFromRec
         offset = std::abs(discretization_->pJBegin());
         sendBuffer = &sendBufferX_;
         receiveBuffer = &receiveBufferX_;
-        tag = 3000;
+        tag = 1;
     } else if (direction == 'y') {
         nValuesCommunication = discretization_->pIEnd() - discretization_->pIBegin();
         offset = std::abs(discretization_->pIBegin());
         sendBuffer = &sendBufferY_;
         receiveBuffer = &receiveBufferY_;
-        tag = 3001;
+        tag = 2;
     }
 
     if (sendBuffer->size() != static_cast<std::size_t>(nValuesCommunication)) {
