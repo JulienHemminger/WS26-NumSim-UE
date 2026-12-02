@@ -36,9 +36,12 @@ class RedBlack : public PressureSolver {
     void exchange(int rankCorrespondent,  //! rank of the other process with which to exchange
                   int indexToSend,        //! index of the slice to send
                   int indexFromReceive,   //! index of the slice where to write the incoming data
-                  char direction,         //! x or y direction
-                  bool ToFrom);           //! send and then receive, else receive then send
+                  char direction);        //! x or y direction
 
    protected:
     std::shared_ptr<Partitioning> partitioning_;  //! partitioning object as shared pointer
+    std::vector<double> sendBufferX_;
+    std::vector<double> receiveBufferX_;
+    std::vector<double> sendBufferY_;
+    std::vector<double> receiveBufferY_;
 };

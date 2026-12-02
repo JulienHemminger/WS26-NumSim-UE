@@ -121,12 +121,13 @@ void RedBlack::solve() {
         iteration += 1;
 
         // Only calculate residual every 5 steps, to save time
-        if iteration
-            % 5 == 0 : res = calculateResidual();
+        if (iteration % 5 == 0) {
+            res = calculateResidual();
+        }
     }
 
-    // std::cout << "RedBlack: " << iteration << " with a residuum of " << res << " from target " <<
-    // std::pow(epsilon_,2) << std::endl;
+    // std::cout << "RedBlack: " << iteration << " with a residuum of " << res << " from target
+    // " << std::pow(epsilon_,2) << std::endl;
 }
 
 // iterates over a row in red black mode, so it skips every second cell
@@ -184,7 +185,7 @@ void RedBlack::pExchangeHorizontal() {
         } else {
             // p
             // send p_0, receive p_-1
-            exchange(partitioning_->ownLeftNeighbour(), 0, -1, 'x', true);
+            exchange(partitioning_->ownLeftNeighbour(), 0, -1, 'x');
         }
 
         // right
@@ -194,7 +195,7 @@ void RedBlack::pExchangeHorizontal() {
             // p
             // send p_n-1, receive p_n
             exchange(partitioning_->ownRightNeighbour(), discretization_->nCells()[0] - 1,
-                     discretization_->nCells()[0], 'x', true);
+                     discretization_->nCells()[0], 'x');
         }
     }
     // the uneven processes: receive right, send right, receive left, send left
@@ -205,14 +206,14 @@ void RedBlack::pExchangeHorizontal() {
             // p
             // receive p_n, send p_n-1
             exchange(partitioning_->ownRightNeighbour(), discretization_->nCells()[0] - 1,
-                     discretization_->nCells()[0], 'x', false);
+                     discretization_->nCells()[0], 'x');
         }
         if (partitioning_->ownPartitionContainsLeftBoundary()) {
             setBoundaryValuesLeft();
         } else {
             // p
             // receive p_-1, send p_0
-            exchange(partitioning_->ownLeftNeighbour(), 0, -1, 'x', false);
+            exchange(partitioning_->ownLeftNeighbour(), 0, -1, 'x');
         }
     }
 }
@@ -229,7 +230,7 @@ void RedBlack::pExchangeVertical() {
             // p
             // send p_n-1, receive p_n
             exchange(partitioning_->ownTopNeighbour(), discretization_->nCells()[1] - 1,
-                     discretization_->nCells()[1], 'y', true);
+                     discretization_->nCells()[1], 'y');
         }
         // bottom
         if (partitioning_->ownPartitionContainsBottomBoundary()) {
@@ -237,7 +238,7 @@ void RedBlack::pExchangeVertical() {
         } else {
             // p
             // send p_0, receive p_-1
-            exchange(partitioning_->ownBottomNeighbour(), 0, -1, 'y', true);
+            exchange(partitioning_->ownBottomNeighbour(), 0, -1, 'y');
         }
     }
     // the uneven row processes: receive bottom, send bottom, receive top, send top,
@@ -248,7 +249,7 @@ void RedBlack::pExchangeVertical() {
         } else {
             // p
             // receive p_-1, send p_0
-            exchange(partitioning_->ownBottomNeighbour(), 0, -1, 'y', false);
+            exchange(partitioning_->ownBottomNeighbour(), 0, -1, 'y');
         }
         // top
         if (partitioning_->ownPartitionContainsTopBoundary()) {
@@ -257,78 +258,62 @@ void RedBlack::pExchangeVertical() {
             // p
             // receive p_n, send p_n-1
             exchange(partitioning_->ownTopNeighbour(), discretization_->nCells()[1] - 1,
-                     discretization_->nCells()[1], 'y', false);
+                     discretization_->nCells()[1], 'y');
         }
     }
 }
 
 void RedBlack::exchange(int rankCorrespondent, int indexToSend, int indexFromReceive,
-                        char direction, bool ToFrom) {
+                        char direction) {
     // profiling start
     double START_TIME = MPI_Wtime();
 
-    int ownRankNo = 0;
-    MPI_Comm_rank(MPI_COMM_WORLD, &ownRankNo);
-
-    // std::cout << "Exchanges " << ownRankNo << " to " <<  rankCorrespondent << " with data slices
-    // " << indexToSend << " to " << indexFromReceive << " " << std::endl
-    //          << " in " << direction << " with " << ToFrom << " (" << partitioning_->ownRankNo()
-    //          << ")" << std::endl;
-    // index to or from can be mpi null pointer
-
-    // initialize variables
     int nValuesCommunication = 0;
     int offset = 0;
+    std::vector<double>* sendBuffer;
+    std::vector<double>* receiveBuffer;
+    int tag = 0;
 
-    // get constant variables for each case
     if (direction == 'x') {
         nValuesCommunication = discretization_->pJEnd() - discretization_->pJBegin();
         offset = std::abs(discretization_->pJBegin());
+        sendBuffer = &sendBufferX_;
+        receiveBuffer = &receiveBufferX_;
+        tag = 1;
     } else if (direction == 'y') {
         nValuesCommunication = discretization_->pIEnd() - discretization_->pIBegin();
         offset = std::abs(discretization_->pIBegin());
+        sendBuffer = &sendBufferY_;
+        receiveBuffer = &receiveBufferY_;
+        tag = 2;
     }
 
-    // get slice to communicate for each case
-    std::vector<double> toOtherGhost(nValuesCommunication, 5);
+    if (sendBuffer->size() != static_cast<std::size_t>(nValuesCommunication)) {
+        sendBuffer->resize(nValuesCommunication);
+        receiveBuffer->resize(nValuesCommunication);
+    }
+
     if (direction == 'x') {
         for (int j = discretization_->pJBegin(); j < discretization_->pJEnd(); j++) {
-            toOtherGhost[j + offset] = discretization_->p(indexToSend, j);
+            (*sendBuffer)[j + offset] = discretization_->p(indexToSend, j);
         }
     } else if (direction == 'y') {
         for (int i = discretization_->pIBegin(); i < discretization_->pIEnd(); i++) {
-            toOtherGhost[i + offset] = discretization_->p(i, indexToSend);
+            (*sendBuffer)[i + offset] = discretization_->p(i, indexToSend);
         }
     }
 
-    // send-receive or receive-send depending on the direction
-    std::vector<double> otherGhostFrom(nValuesCommunication, 7);
-    if (ToFrom) {
-        // send
-        MPI_Send(toOtherGhost.data(), nValuesCommunication, MPI_DOUBLE, rankCorrespondent, 0,
-                 MPI_COMM_WORLD);
-
-        // receive
-        MPI_Recv(otherGhostFrom.data(), nValuesCommunication, MPI_DOUBLE, rankCorrespondent, 0,
-                 MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    } else {
-        // receive
-        MPI_Recv(otherGhostFrom.data(), nValuesCommunication, MPI_DOUBLE, rankCorrespondent, 0,
+    MPI_Sendrecv(sendBuffer->data(), nValuesCommunication, MPI_DOUBLE, rankCorrespondent, tag,
+                 receiveBuffer->data(), nValuesCommunication, MPI_DOUBLE, rankCorrespondent, tag,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
 
-        // send
-        MPI_Send(toOtherGhost.data(), nValuesCommunication, MPI_DOUBLE, rankCorrespondent, 0,
-                 MPI_COMM_WORLD);
-    }
-
-    // write slice to correct index
     if (direction == 'x') {
         for (int j = discretization_->pJBegin(); j < discretization_->pJEnd(); j++) {
-            discretization_->p(indexFromReceive, j) = otherGhostFrom[j + offset];
+            discretization_->p(indexFromReceive, j) = (*receiveBuffer)[j + offset];
         }
     } else if (direction == 'y') {
         for (int i = discretization_->pIBegin(); i < discretization_->pIEnd(); i++) {
-            discretization_->p(i, indexFromReceive) = otherGhostFrom[i + offset];
+            discretization_->p(i, indexFromReceive) = (*receiveBuffer)[i + offset];
         }
     }
     // profiling sum
