@@ -2,7 +2,7 @@
 
 #include <mpi.h>
 
-#include <stdexcept>
+#include <algorithm>
 
 Partitioning::Partitioning(int ownRankNo, int nRanks, std::array<int, 2> nCells)
     : ownRankNo_(ownRankNo), nRanks_(nRanks) {
@@ -32,13 +32,15 @@ void Partitioning::setupPartitioning() {
         processRow == nSubdomainsY - 1 ? MPI_PROC_NULL : ownRankNo_ + nSubdomainsX;
     partitionNeighbours_[3] = processColumn == nSubdomainsX - 1 ? MPI_PROC_NULL : ownRankNo_ + 1;
 
-    if (nCellsGlobal_[0] % nSubdomainsX != 0 || nCellsGlobal_[1] % nSubdomainsY != 0) {
-        throw std::runtime_error(
-            "Global number of cells must be divisible by the number of subdomains");
-    }
+    const int cellsPerColumn = nCellsGlobal_[0] / nSubdomainsX;
+    const int extraCellsX = nCellsGlobal_[0] % nSubdomainsX;
+    const int cellsPerRow = nCellsGlobal_[1] / nSubdomainsY;
+    const int extraCellsY = nCellsGlobal_[1] % nSubdomainsY;
 
-    nCellsLocal_ = {nCellsGlobal_[0] / nSubdomainsX, nCellsGlobal_[1] / nSubdomainsY};
-    nodeOffset_ = {nCellsLocal_[0] * processColumn, nCellsLocal_[1] * processRow};
+    nCellsLocal_ = {cellsPerColumn + (processColumn < extraCellsX ? 1 : 0),
+                    cellsPerRow + (processRow < extraCellsY ? 1 : 0)};
+    nodeOffset_ = {processColumn * cellsPerColumn + std::min(processColumn, extraCellsX),
+                   processRow * cellsPerRow + std::min(processRow, extraCellsY)};
 }
 
 void Partitioning::factorizeSubdomains() {
