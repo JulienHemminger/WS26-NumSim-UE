@@ -22,7 +22,7 @@ default params, n=2: runs, results look plausible in paraview
 
 default params, n=4: runs, results look plausible in paraview
 
-default params, n=3: **fails COULD BE IT?**
+default params, n=3: **FAILS**
 
 * prinzipiell sollte es möglich sein, MPI mit n = 3 laufen zu lassen, aber unser Code handelt es nicht.
 
@@ -38,14 +38,16 @@ small odd cellCount(5x5), n=4: **FAILS**
 
 odd cellCount(21 x 21), n=4: **FAILS**
 
+odd cellCount(21 x 21), n=3: runs
+
 small even cellCount(4x4), n=4: runs (but gives 5x5 image??)
+
+
 
 ERRORS might be:
 
 * really big physicalSizes
 * really big cellCount
-* num\_processes = 3 or sth
-*
 
 [i think nothing else is varied in the tests](https://numsim-exercises.readthedocs.io/en/latest/exercise2/hints.html#scenarios)
 
