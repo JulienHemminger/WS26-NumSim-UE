@@ -36,6 +36,8 @@ small physicalSizes(0.1 x 0.1), n=4:runs, results look plausible in paraview
 
 small odd cellCount(5x5), n=4: **FAILS**
 
+odd cellCount(21 x 21), n=4: **FAILS**
+
 small even cellCount(4x4), n=4: runs (but gives 5x5 image??)
 
 ERRORS might be:
