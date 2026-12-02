@@ -42,7 +42,9 @@ odd cellCount(21 x 21), n=3: runs
 
 small even cellCount(4x4), n=4: runs (but gives 5x5 image??)
 
+10x20 cells, n=2: runs
 
+**TODO: in cluster scenario 3: nodes, 100x200 cells, 2 notes (each node has 30+ processes)**&#x20;
 
 ERRORS might be:
 

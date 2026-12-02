@@ -34,7 +34,7 @@ void Partitioning::setupPartitioning() {
 
     if (nCellsGlobal_[0] % nSubdomainsX != 0 || nCellsGlobal_[1] % nSubdomainsY != 0) {
         throw std::runtime_error(
-            "Global number of cells must be divisible by the number of subdomains");
+            "Global number of cells must be divisible by the number of subdomains");  // ERROR HERE
     }
 
     nCellsLocal_ = {nCellsGlobal_[0] / nSubdomainsX, nCellsGlobal_[1] / nSubdomainsY};
