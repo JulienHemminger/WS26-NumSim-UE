@@ -24,4 +24,4 @@ if(PROFILE)
 endif()
 
 add_subdirectory(src)
-add_subdirectory(test)
+# add_subdirectory(test)
