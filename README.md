@@ -20,6 +20,7 @@ mkdir -p build && cd build
 cmake -DCMAKE_BUILD_TYPE=Debug -DPROFILE=ON -DNUMSIM_FAST_MATH=OFF ..
 make install
 ```
+
 This will reduce the speed of the program by a lot, but will create runtime statistics
 
 ### 2. Run scenario0 (driven cavity) and compare outputs to reference
