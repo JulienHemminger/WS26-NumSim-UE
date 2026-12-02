@@ -120,7 +120,9 @@ void RedBlack::solve() {
 
         iteration += 1;
 
-        res = calculateResidual();
+        // Only calculate residual every 5 steps, to save time
+        if iteration
+            % 5 == 0 : res = calculateResidual();
     }
 
     // std::cout << "RedBlack: " << iteration << " with a residuum of " << res << " from target " <<
