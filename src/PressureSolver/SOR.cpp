@@ -19,8 +19,8 @@ void SOR::solve() {
     double res = calculateResidual();
 
     while (iter < maximumNumberOfIterations_ && res > pow(epsilon_, 2)) {
-        for (int i = discretization_->pIBegin() + 1; i < discretization_->pIEnd() - 1; i++) {
-            for (int j = discretization_->pJBegin() + 1; j < discretization_->pJEnd() - 1; j++) {
+        for (int j = discretization_->pJBegin() + 1; j < discretization_->pJEnd() - 1; j++) {
+            for (int i = discretization_->pIBegin() + 1; i < discretization_->pIEnd() - 1; i++) {
                 double sum_x =
                     (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
                 double sum_y =

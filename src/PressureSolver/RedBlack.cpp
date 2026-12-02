@@ -13,40 +13,47 @@ double RedBlack::calculateResidual() {
     // std::endl;
 
     // cell size
-    double dy = discretization_->dy();
-    double dx = discretization_->dx();
-    double dx2 = pow(dx, 2);
-    double dy2 = pow(dy, 2);
+    const double dx = discretization_->dx();
+    const double dy = discretization_->dy();
+    const double dx2 = dx * dx;
+    const double dy2 = dy * dy;
+    const auto nCells = discretization_->nCells();
+    const int rowStride = nCells[0] + 2;
+    const double* pressure = discretization_->p().data();
+    const double* rhs = discretization_->rhs().data();
 
-    double res_local = 0.0;
+    double resLocal = 0.0;
 
-    for (int i = 0; i < discretization_->nCells()[0]; i++) {
-        for (int j = 0; j < discretization_->nCells()[1]; j++) {
+    for (int j = 0; j < nCells[1]; j++) {
+        const int rowOffset = (j + 1) * rowStride + 1;
+        const double* pressureRow = pressure + rowOffset;
+        const double* rhsRow = rhs + rowOffset;
+        for (int i = 0; i < nCells[0]; i++) {
             // calculate residual
-            double pxx = (discretization_->p(i - 1, j) - 2.0 * discretization_->p(i, j) +
-                          discretization_->p(i + 1, j)) /
-                         (dx2);
-            double pyy = (discretization_->p(i, j - 1) - 2.0 * discretization_->p(i, j) +
-                          discretization_->p(i, j + 1)) /
-                         (dy2);
+            const double pxx =
+                (pressureRow[i - 1] - 2.0 * pressureRow[i] + pressureRow[i + 1]) / dx2;
+            const double pyy =
+                (pressureRow[i - rowStride] - 2.0 * pressureRow[i] + pressureRow[i + rowStride]) /
+                dy2;
 
-            double resij = discretization_->rhs(i, j) - pxx - pyy;
-            res_local = res_local + (pow(resij, 2));
+            const double residual = rhsRow[i] - pxx - pyy;
+            resLocal += residual * residual;
         }
     }
 
     // calculate residual
-    double res_global;
+    double resGlobal;
 
     // profiling start
     double START_TIME = MPI_Wtime();
 
-    MPI_Allreduce(&res_local, &res_global, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&resLocal, &resGlobal, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 
     // profiling sum
     partitioning_->DURATION_COMMUNICATION_REDUCE += MPI_Wtime() - START_TIME;
 
-    res_global = res_global / (partitioning_->nCellsGlobal()[0] * partitioning_->nCellsGlobal()[1]);
+    const auto nCellsGlobal = partitioning_->nCellsGlobal();
+    resGlobal /= (nCellsGlobal[0] * nCellsGlobal[1]);
 
     // std::cout << "The global residual is: " << res_global << " and the local " << res_local << "
     // (" << partitioning_->ownRankNo() << ")" << std::endl;
@@ -54,16 +61,19 @@ double RedBlack::calculateResidual() {
     // profiling sum
     partitioning_->DURATION_RESIDUAL_NORM += MPI_Wtime() - START_TIME_RES;
 
-    return res_global;
+    return resGlobal;
 }
 
 void RedBlack::solve() {
     // cell size
     double dy = discretization_->dy();
     double dx = discretization_->dx();
-    double dx2 = pow(dx, 2);
-    double dy2 = pow(dy, 2);
+    double dx2 = dx * dx;
+    double dy2 = dy * dy;
+    double dx2Inv = 1 / dx2;
+    double dy2Inv = 1 / dy2;
     double factor = (dx2 * dy2) / (2.0 * (dx2 + dy2));
+    double epsilon2 = epsilon_ * epsilon_;
 
     int iteration = 0;
 
@@ -73,31 +83,18 @@ void RedBlack::solve() {
     // std::cout << "Starting with RedBlack iterations... " << std::endl;
 
     // iterate through grid
-    while (iteration < maximumNumberOfIterations_ && res > pow(epsilon_, 2)) {
+    while (iteration < maximumNumberOfIterations_ && res > epsilon2) {
         // std::cout << "Iter: " << iteration << std::endl;
+
         // Black Solver
         // one half solver iteration
         for (int j = 0; j < discretization_->nCells()[1]; j++) {
             // if is an even row, we start with the first column, else second
             if (j % 2 == 0) {
-                for (int i = 0; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(0, j, dx2Inv, dy2Inv, factor);
 
             } else {
-                for (int i = 1; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(1, j, dx2Inv, dy2Inv, factor);
             }
         }
         // apply the horizontal exchange first such that the boundary values are set correctly
@@ -108,25 +105,12 @@ void RedBlack::solve() {
         // Red Solver
         // one half solver iteration
         for (int j = 0; j < discretization_->nCells()[1]; j++) {
+            // if is an even row, we start with the second column, else first
             if (j % 2 == 0) {
-                for (int i = 1; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(1, j, dx2Inv, dy2Inv, factor);
 
             } else {
-                for (int i = 0; i < discretization_->nCells()[0]; i = i + 2) {
-                    double sum_x =
-                        (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) / (dx2);
-                    double sum_y =
-                        (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) / (dy2);
-                    discretization_->p(i, j) =
-                        factor * (sum_x + sum_y - discretization_->rhs(i, j));
-                }
+                redBlackIteration(0, j, dx2Inv, dy2Inv, factor);
             }
         }
 
@@ -136,11 +120,23 @@ void RedBlack::solve() {
 
         iteration += 1;
 
-        res = calculateResidual();
+        // Only calculate residual every 5 steps, to save time
+        if iteration
+            % 5 == 0 : res = calculateResidual();
     }
 
     // std::cout << "RedBlack: " << iteration << " with a residuum of " << res << " from target " <<
     // std::pow(epsilon_,2) << std::endl;
+}
+
+// iterates over a row in red black mode, so it skips every second cell
+void RedBlack::redBlackIteration(int startIndex, int j, double dx2Inv, double dy2Inv,
+                                 double factor) {
+    for (int i = startIndex; i < discretization_->nCells()[0]; i = i + 2) {
+        double sum_x = (discretization_->p(i + 1, j) + discretization_->p(i - 1, j)) * dx2Inv;
+        double sum_y = (discretization_->p(i, j + 1) + discretization_->p(i, j - 1)) * dy2Inv;
+        discretization_->p(i, j) = factor * (sum_x + sum_y - discretization_->rhs(i, j));
+    }
 }
 
 // for testing of boundary, communications and red black pattern

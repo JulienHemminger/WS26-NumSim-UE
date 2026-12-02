@@ -19,6 +19,8 @@ class StaggeredGrid {
     const FieldVariable& v() const;
     // get a reference to field variable p
     const FieldVariable& p() const;
+    // get a reference to field variable rhs
+    const FieldVariable& rhs() const;
 
     //! access value of u in element (i,j)
     //! get const value of u in element (x,y)

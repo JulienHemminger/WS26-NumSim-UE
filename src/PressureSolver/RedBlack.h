@@ -20,6 +20,8 @@ class RedBlack : public PressureSolver {
     RedBlack(std::shared_ptr<Discretization> discretization, double epsilon,
              int maximumNumberOfIterations, std::shared_ptr<Partitioning> partitioning);
 
+    void redBlackIteration(int startIndex, int j, double dx2Inv, double dy2Inv, double factor);
+
     //! solve the pressure poisson equation
     void solve();
 
