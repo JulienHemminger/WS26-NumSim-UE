@@ -32,6 +32,7 @@ add_executable(${PROJECT_NAME}
    PressureSolver/GaussSeidel.cpp
    PressureSolver/SOR.cpp
    PressureSolver/RedBlack.cpp
+   PressureSolver/ParallelCG.cpp
   
    Array2D/Array2D.cpp
    Array2D/FieldVariable.cpp

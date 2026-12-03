@@ -3,6 +3,7 @@
 void ComputationParallel::initialize(int argc, char* argv[]) {
     // parse the parameters
     settings_.loadFromFile(argv[1]);
+    settings_.pressureSolver = "ParallelCG";
     settings_.printSettings();
 
     // get own partion depending on where in the domain the process lies
@@ -24,7 +25,7 @@ void ComputationParallel::initialize(int argc, char* argv[]) {
             partitioning_->nCellsLocal(), meshWidth_, partitioning_->ownPartitionNeighbours());
     }
 
-    pressureSolver_ = std::make_unique<RedBlack>(
+    pressureSolver_ = std::make_unique<ParallelCG>(
         discretization_, settings_.epsilon, settings_.maximumNumberOfIterations, partitioning_);
 
     // misc

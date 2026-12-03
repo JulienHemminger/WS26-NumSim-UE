@@ -12,7 +12,7 @@
 #include "OutputWriter/OutputWriterParaviewParallel.h"
 #include "OutputWriter/OutputWriterTextParallel.h"
 #include "Partitioning/Partitioning.h"
-#include "PressureSolver/RedBlack.h"
+#include "PressureSolver/ParallelCG.h"
 #include "StaggeredGrid/Discretization.h"
 
 class ComputationParallel : public Computation {
