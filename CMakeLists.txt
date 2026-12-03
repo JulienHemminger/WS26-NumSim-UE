@@ -3,6 +3,8 @@ project(numsim_root)
 
 enable_testing()
 
+add_compile_options($<$<CONFIG:Release>:-march=native>)
+
 option(NUMSIM_FAST_MATH "Enable aggressive floating-point optimizations (-Ofast)" ON)
 
 # Use optimized release settings by default for single-config generators.
