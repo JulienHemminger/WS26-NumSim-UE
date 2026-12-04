@@ -28,6 +28,14 @@ void ComputationParallel::initialize(int argc, char* argv[]) {
     pressureSolver_ = std::make_unique<ParallelCG>(
         discretization_, settings_.epsilon, settings_.maximumNumberOfIterations, partitioning_);
 
+    const int communicationBufferSize =
+        std::max({discretization_->uJEnd() - discretization_->uJBegin(),
+                  discretization_->vJEnd() - discretization_->vJBegin(),
+                  discretization_->uIEnd() - discretization_->uIBegin(),
+                  discretization_->vIEnd() - discretization_->vIBegin()});
+    communicationSendBuffer_.resize(communicationBufferSize);
+    communicationReceiveBuffer_.resize(communicationBufferSize);
+
     // misc
     dt_ = 0.;
 
@@ -159,8 +167,10 @@ void ComputationParallel::applyBoundaryValues() {
 void ComputationParallel::exchangeVelocityHalosHorizontal() {
     const int uCount = discretization_->uJEnd() - discretization_->uJBegin();
     const int vCount = discretization_->vJEnd() - discretization_->vJBegin();
-    std::vector<double> send(uCount);
-    std::vector<double> receive(uCount);
+    auto& send = communicationSendBuffer_;
+    auto& receive = communicationReceiveBuffer_;
+    send.resize(uCount);
+    receive.resize(uCount);
     int index = 0;
     for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
         send[index++] = discretization_->u(discretization_->nCells()[0] - 1, j);
@@ -239,8 +249,10 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
 void ComputationParallel::exchangeVelocityHalosVertical() {
     const int uCount = discretization_->uIEnd() - discretization_->uIBegin();
     const int vCount = discretization_->vIEnd() - discretization_->vIBegin();
-    std::vector<double> send(uCount);
-    std::vector<double> receive(uCount);
+    auto& send = communicationSendBuffer_;
+    auto& receive = communicationReceiveBuffer_;
+    send.resize(uCount);
+    receive.resize(uCount);
     int index = 0;
     for (int i = discretization_->uIBegin(); i < discretization_->uIEnd(); i++) {
         send[index++] = discretization_->u(i, discretization_->nCells()[1] - 1);
@@ -320,8 +332,10 @@ void ComputationParallel::exchangePreliminaryVelocityHalosHorizontal() {
     const int jBegin = discretization_->uJBegin() + 1;
     const int jEnd = discretization_->uJEnd() - 1;
     const int count = jEnd - jBegin;
-    std::vector<double> send(count);
-    std::vector<double> receive(count);
+    auto& send = communicationSendBuffer_;
+    auto& receive = communicationReceiveBuffer_;
+    send.resize(count);
+    receive.resize(count);
 
     int index = 0;
     for (int j = jBegin; j < jEnd; j++) {
@@ -348,8 +362,10 @@ void ComputationParallel::exchangePreliminaryVelocityHalosVertical() {
     const int iBegin = discretization_->vIBegin() + 1;
     const int iEnd = discretization_->vIEnd() - 1;
     const int count = iEnd - iBegin;
-    std::vector<double> send(count);
-    std::vector<double> receive(count);
+    auto& send = communicationSendBuffer_;
+    auto& receive = communicationReceiveBuffer_;
+    send.resize(count);
+    receive.resize(count);
 
     int index = 0;
     for (int i = iBegin; i < iEnd; i++) {

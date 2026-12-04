@@ -1,6 +1,5 @@
 #include "ParallelCG.h"
 
-#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -9,90 +8,120 @@ ParallelCG::ParallelCG(std::shared_ptr<Discretization> discretization, double ep
                        std::shared_ptr<Partitioning> partitioning)
     : PressureSolver(discretization, epsilon, maximumNumberOfIterations),
       partitioning_(partitioning),
-      rowStride_(discretization->nCells()[0] + 2) {}
+      rowStride_(discretization->nCells()[0] + 2),
+      sendLeft_(discretization->nCells()[1]),
+      sendRight_(discretization->nCells()[1]),
+      sendBottom_(discretization->nCells()[0]),
+      sendTop_(discretization->nCells()[0]),
+      receiveLeft_(discretization->nCells()[1]),
+      receiveRight_(discretization->nCells()[1]),
+      receiveBottom_(discretization->nCells()[0]),
+      receiveTop_(discretization->nCells()[0]) {}
 
 int ParallelCG::index(int i, int j) const {
     return (j + 1) * rowStride_ + i + 1;
 }
 
-void ParallelCG::exchangeHalos(std::vector<double>& field) {
+void ParallelCG::beginHaloExchange(const std::vector<double>& field) {
     const auto nCells = discretization_->nCells();
     const int nx = nCells[0];
     const int ny = nCells[1];
-    std::vector<double> send(std::max(nx, ny));
-    std::vector<double> receive(std::max(nx, ny));
 
     for (int j = 0; j < ny; ++j) {
-        send[j] = field[index(nx - 1, j)];
+        sendRight_[j] = field[index(nx - 1, j)];
+        sendLeft_[j] = field[index(0, j)];
     }
-    double startTime = MPI_Wtime();
-    MPI_Sendrecv(send.data(), ny, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 31,
-                 receive.data(), ny, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 31,
-                 MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
-    if (partitioning_->ownPartitionContainsLeftBoundary()) {
-        for (int j = 0; j < ny; ++j) field[index(-1, j)] = field[index(0, j)];
-    } else {
-        for (int j = 0; j < ny; ++j) field[index(-1, j)] = receive[j];
+    for (int i = 0; i < nx; ++i) {
+        sendTop_[i] = field[index(i, ny - 1)];
+        sendBottom_[i] = field[index(i, 0)];
     }
 
+    const double postStartTime = MPI_Wtime();
+    MPI_Irecv(receiveLeft_.data(), ny, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 31,
+              MPI_COMM_WORLD, &haloRequests_[0]);
+    MPI_Irecv(receiveRight_.data(), ny, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 32,
+              MPI_COMM_WORLD, &haloRequests_[1]);
+    MPI_Irecv(receiveBottom_.data(), nx, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 33,
+              MPI_COMM_WORLD, &haloRequests_[2]);
+    MPI_Irecv(receiveTop_.data(), nx, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 34,
+              MPI_COMM_WORLD, &haloRequests_[3]);
+
+    MPI_Isend(sendRight_.data(), ny, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 31,
+              MPI_COMM_WORLD, &haloRequests_[4]);
+    MPI_Isend(sendLeft_.data(), ny, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 32,
+              MPI_COMM_WORLD, &haloRequests_[5]);
+    MPI_Isend(sendTop_.data(), nx, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 33, MPI_COMM_WORLD,
+              &haloRequests_[6]);
+    MPI_Isend(sendBottom_.data(), nx, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 34,
+              MPI_COMM_WORLD, &haloRequests_[7]);
+    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - postStartTime;
+}
+
+void ParallelCG::finishHaloExchange(std::vector<double>& field) {
+    const auto nCells = discretization_->nCells();
+    const int nx = nCells[0];
+    const int ny = nCells[1];
+    const double waitStartTime = MPI_Wtime();
+    MPI_Waitall(static_cast<int>(haloRequests_.size()), haloRequests_.data(), MPI_STATUSES_IGNORE);
+    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - waitStartTime;
+
     for (int j = 0; j < ny; ++j) {
-        send[j] = field[index(0, j)];
-    }
-    startTime = MPI_Wtime();
-    MPI_Sendrecv(send.data(), ny, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 32,
-                 receive.data(), ny, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 32,
-                 MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
-    if (partitioning_->ownPartitionContainsRightBoundary()) {
-        for (int j = 0; j < ny; ++j) field[index(nx, j)] = field[index(nx - 1, j)];
-    } else {
-        for (int j = 0; j < ny; ++j) field[index(nx, j)] = receive[j];
+        field[index(-1, j)] = partitioning_->ownPartitionContainsLeftBoundary()
+                                 ? field[index(0, j)]
+                                 : receiveLeft_[j];
+        field[index(nx, j)] = partitioning_->ownPartitionContainsRightBoundary()
+                                  ? field[index(nx - 1, j)]
+                                  : receiveRight_[j];
     }
 
     for (int i = 0; i < nx; ++i) {
-        send[i] = field[index(i, ny - 1)];
-    }
-    startTime = MPI_Wtime();
-    MPI_Sendrecv(send.data(), nx, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 33,
-                 receive.data(), nx, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 33,
-                 MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
-    if (partitioning_->ownPartitionContainsBottomBoundary()) {
-        for (int i = 0; i < nx; ++i) field[index(i, -1)] = field[index(i, 0)];
-    } else {
-        for (int i = 0; i < nx; ++i) field[index(i, -1)] = receive[i];
-    }
-
-    for (int i = 0; i < nx; ++i) {
-        send[i] = field[index(i, 0)];
-    }
-    startTime = MPI_Wtime();
-    MPI_Sendrecv(send.data(), nx, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 34,
-                 receive.data(), nx, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 34,
-                 MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
-    if (partitioning_->ownPartitionContainsTopBoundary()) {
-        for (int i = 0; i < nx; ++i) field[index(i, ny)] = field[index(i, ny - 1)];
-    } else {
-        for (int i = 0; i < nx; ++i) field[index(i, ny)] = receive[i];
+        field[index(i, -1)] = partitioning_->ownPartitionContainsBottomBoundary()
+                                  ? field[index(i, 0)]
+                                  : receiveBottom_[i];
+        field[index(i, ny)] = partitioning_->ownPartitionContainsTopBoundary()
+                                  ? field[index(i, ny - 1)]
+                                  : receiveTop_[i];
     }
 }
 
-void ParallelCG::applyOperator(const std::vector<double>& field,
-                               std::vector<double>& result) const {
+void ParallelCG::applyOperatorCell(const std::vector<double>& field, std::vector<double>& result,
+                                   int i, int j, double invDx2, double invDy2) const {
+    const int center = index(i, j);
+    result[center] = (2.0 * field[center] - field[index(i - 1, j)] - field[index(i + 1, j)]) *
+                         invDx2 +
+                     (2.0 * field[center] - field[index(i, j - 1)] - field[index(i, j + 1)]) *
+                         invDy2;
+}
+
+void ParallelCG::applyOperatorInterior(const std::vector<double>& field,
+                                      std::vector<double>& result) const {
+    const auto nCells = discretization_->nCells();
+    const double invDx2 = 1.0 / (discretization_->dx() * discretization_->dx());
+    const double invDy2 = 1.0 / (discretization_->dy() * discretization_->dy());
+
+    for (int j = 1; j < nCells[1] - 1; ++j) {
+        for (int i = 1; i < nCells[0] - 1; ++i) {
+            applyOperatorCell(field, result, i, j, invDx2, invDy2);
+        }
+    }
+}
+
+void ParallelCG::applyOperatorBoundary(const std::vector<double>& field,
+                                       std::vector<double>& result) const {
     const auto nCells = discretization_->nCells();
     const double invDx2 = 1.0 / (discretization_->dx() * discretization_->dx());
     const double invDy2 = 1.0 / (discretization_->dy() * discretization_->dy());
 
     for (int j = 0; j < nCells[1]; ++j) {
-        for (int i = 0; i < nCells[0]; ++i) {
-            const int center = index(i, j);
-            result[center] =
-                (2.0 * field[center] - field[index(i - 1, j)] - field[index(i + 1, j)]) *
-                    invDx2 +
-                (2.0 * field[center] - field[index(i, j - 1)] - field[index(i, j + 1)]) *
-                    invDy2;
+        if (j == 0 || j == nCells[1] - 1) {
+            for (int i = 0; i < nCells[0]; ++i) {
+                applyOperatorCell(field, result, i, j, invDx2, invDy2);
+            }
+        } else {
+            applyOperatorCell(field, result, 0, j, invDx2, invDy2);
+            if (nCells[0] > 1) {
+                applyOperatorCell(field, result, nCells[0] - 1, j, invDx2, invDy2);
+            }
         }
     }
 }
@@ -120,8 +149,10 @@ void ParallelCG::solve() {
             solution[index(i, j)] = discretization_->p(i, j);
         }
     }
-    exchangeHalos(solution);
-    applyOperator(solution, matrixDirection);
+    beginHaloExchange(solution);
+    applyOperatorInterior(solution, matrixDirection);
+    finishHaloExchange(solution);
+    applyOperatorBoundary(solution, matrixDirection);
 
     double localResidualSquared = 0.0;
     for (int j = 0; j < ny; ++j) {
@@ -141,8 +172,10 @@ void ParallelCG::solve() {
 
     while (iteration < maximumNumberOfIterations_ &&
            residualSquared > targetResidualSquared) {
-        exchangeHalos(direction);
-        applyOperator(direction, matrixDirection);
+        beginHaloExchange(direction);
+        applyOperatorInterior(direction, matrixDirection);
+        finishHaloExchange(direction);
+        applyOperatorBoundary(direction, matrixDirection);
 
         double localDirectionProduct = 0.0;
         for (int j = 0; j < ny; ++j) {
@@ -184,7 +217,8 @@ void ParallelCG::solve() {
         residualSquared = updatedResidualSquared;
     }
 
-    exchangeHalos(solution);
+    beginHaloExchange(solution);
+    finishHaloExchange(solution);
     for (int j = -1; j <= ny; ++j) {
         for (int i = -1; i <= nx; ++i) {
             discretization_->p(i, j) = solution[index(i, j)];

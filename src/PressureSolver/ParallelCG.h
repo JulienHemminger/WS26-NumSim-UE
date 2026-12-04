@@ -2,6 +2,7 @@
 
 #include <mpi.h>
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -17,10 +18,25 @@ class ParallelCG : public PressureSolver {
 
    private:
     int index(int i, int j) const;
-    void exchangeHalos(std::vector<double>& field);
-    void applyOperator(const std::vector<double>& field, std::vector<double>& result) const;
+    void beginHaloExchange(const std::vector<double>& field);
+    void finishHaloExchange(std::vector<double>& field);
+    void applyOperatorInterior(const std::vector<double>& field,
+                               std::vector<double>& result) const;
+    void applyOperatorBoundary(const std::vector<double>& field,
+                               std::vector<double>& result) const;
+    void applyOperatorCell(const std::vector<double>& field, std::vector<double>& result, int i,
+                          int j, double invDx2, double invDy2) const;
     double globalSum(double localValue);
 
     std::shared_ptr<Partitioning> partitioning_;
     int rowStride_;
+    std::array<MPI_Request, 8> haloRequests_;
+    std::vector<double> sendLeft_;
+    std::vector<double> sendRight_;
+    std::vector<double> sendBottom_;
+    std::vector<double> sendTop_;
+    std::vector<double> receiveLeft_;
+    std::vector<double> receiveRight_;
+    std::vector<double> receiveBottom_;
+    std::vector<double> receiveTop_;
 };

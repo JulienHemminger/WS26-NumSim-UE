@@ -49,4 +49,6 @@ class ComputationParallel : public Computation {
 
     std::unique_ptr<OutputWriterParaviewParallel> outputWriterParaviewParallel_;
     std::unique_ptr<OutputWriterTextParallel> outputWriterTextParallel_;
+    std::vector<double> communicationSendBuffer_;
+    std::vector<double> communicationReceiveBuffer_;
 };
