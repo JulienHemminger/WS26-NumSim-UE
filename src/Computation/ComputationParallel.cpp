@@ -28,6 +28,7 @@ void ComputationParallel::initialize(int argc, char* argv[]) {
     pressureSolver_ = std::make_unique<ParallelCG>(
         discretization_, settings_.epsilon, settings_.maximumNumberOfIterations, partitioning_);
 
+    // Prepare buffers for communication. This is faster than creating them new in every iteration
     const int communicationBufferSize =
         std::max({discretization_->uJEnd() - discretization_->uJBegin(),
                   discretization_->vJEnd() - discretization_->vJBegin(),
@@ -42,28 +43,17 @@ void ComputationParallel::initialize(int argc, char* argv[]) {
     // initialize output writer
     outputWriterParaviewParallel_ =
         std::make_unique<OutputWriterParaviewParallel>(discretization_, partitioning_);
-    outputWriterTextParallel_ =
-        std::make_unique<OutputWriterTextParallel>(discretization_, partitioning_);
 }
 
 void ComputationParallel::runSimulation() {
     double currentTime = 0;
 
-    // profiling start
-    double TOTAL_START_TIME = MPI_Wtime();
-
     while (currentTime < settings_.endTime) {
         // step 1: set the boundary values / exchange the final velocities at the borders
         applyBoundaryValues();
 
-        // profiling start
-        double START_TIME = MPI_Wtime();
-
         // step 2: compute time step width
         computeTimeStepWidthParallel(currentTime);
-
-        // profiling sum
-        partitioning_->DURATION_TIME_STEP += MPI_Wtime() - START_TIME;
 
         currentTime += dt_;
 
@@ -83,41 +73,10 @@ void ComputationParallel::runSimulation() {
         exchangeVelocityHalosHorizontal();
         exchangeVelocityHalosVertical();
 
-        // profiling start
-        START_TIME = MPI_Wtime();
-
-        // step 9: write output
+        // step 8: write output
         if (std::floor(currentTime) == currentTime || currentTime == settings_.endTime) {
-            // std::cout << "Writing output..." << std::endl;
             outputWriterParaviewParallel_->writeFile(currentTime);
         }
-
-        // profiling sum
-        partitioning_->DURATION_OUTPUT += MPI_Wtime() - START_TIME;
-    }
-
-    // profiling
-    partitioning_->DURATION_TOTAL += MPI_Wtime() - TOTAL_START_TIME;
-    double communication_time = partitioning_->DURATION_COMMUNICATION_REDUCE +
-                                partitioning_->DURATION_COMMUNICATION_EXCHANGE;
-
-    if (partitioning_->ownRankNo() == 0) {
-        std::cout << "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" << std::endl;
-        std::cout << "Duration of the computation: "
-                  << partitioning_->DURATION_TOTAL - communication_time -
-                         partitioning_->DURATION_OUTPUT
-                  << std::endl;
-        std::cout << "Duration of the total communication: " << communication_time
-                  << " with the exchange " << std::endl
-                  << partitioning_->DURATION_COMMUNICATION_EXCHANGE << " and the reduce "
-                  << partitioning_->DURATION_COMMUNICATION_REDUCE << std::endl;
-        std::cout << "Duration of the residual norm calculation: "
-                  << partitioning_->DURATION_RESIDUAL_NORM << std::endl;
-        std::cout << "Duration of the time step calculation: " << partitioning_->DURATION_TIME_STEP
-                  << std::endl;
-        std::cout << "Duration of the total run: " << partitioning_->DURATION_TOTAL << std::endl;
-        std::cout << "Duration of the outputting: " << partitioning_->DURATION_OUTPUT << std::endl;
-        std::cout << "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" << std::endl;
     }
 
     return;
@@ -131,13 +90,7 @@ void ComputationParallel::computeTimeStepWidthParallel(double currentTime) {
     double dt_global;
     double dt_local = dt_;
 
-    // profiling start
-    double START_TIME = MPI_Wtime();
-
     MPI_Allreduce(&dt_local, &dt_global, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
-
-    // profiling sum
-    partitioning_->DURATION_COMMUNICATION_REDUCE += MPI_Wtime() - START_TIME;
 
     // if necessary adapt so that every full second is reached
     if (std::floor(currentTime + dt_global * 1.25) ==
@@ -164,11 +117,14 @@ void ComputationParallel::applyBoundaryValues() {
     uvExchangeVertical();
 }
 
+// Exchanges velocities between halo-cells in different processes in horizontal direction
 void ComputationParallel::exchangeVelocityHalosHorizontal() {
     const int uCount = discretization_->uJEnd() - discretization_->uJBegin();
     const int vCount = discretization_->vJEnd() - discretization_->vJBegin();
     auto& send = communicationSendBuffer_;
     auto& receive = communicationReceiveBuffer_;
+
+    // collect values of u to send to the right and receive from the left
     send.resize(uCount);
     receive.resize(uCount);
     int index = 0;
@@ -176,11 +132,9 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
         send[index++] = discretization_->u(discretization_->nCells()[0] - 1, j);
     }
 
-    double startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), uCount, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 10,
                  receive.data(), uCount, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 10,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsLeftBoundary()) {
         index = 0;
@@ -189,16 +143,15 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
         }
     }
 
+    // collect values of u to send to the left and receive from the right
     index = 0;
     for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
         send[index++] = discretization_->u(0, j);
     }
 
-    startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), uCount, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 11,
                  receive.data(), uCount, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 11,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsRightBoundary()) {
         index = 0;
@@ -207,6 +160,7 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
         }
     }
 
+    // collect values of v to send to the right and receive from the left
     send.resize(vCount);
     receive.resize(vCount);
     index = 0;
@@ -214,11 +168,9 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
         send[index++] = discretization_->v(discretization_->nCells()[0] - 1, j);
     }
 
-    startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), vCount, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 12,
                  receive.data(), vCount, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 12,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsLeftBoundary()) {
         index = 0;
@@ -227,16 +179,15 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
         }
     }
 
+    // collect values of v to send to the left and receive from the right
     index = 0;
     for (int j = discretization_->vJBegin(); j < discretization_->vJEnd(); j++) {
         send[index++] = discretization_->v(0, j);
     }
 
-    startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), vCount, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 13,
                  receive.data(), vCount, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 13,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsRightBoundary()) {
         index = 0;
@@ -246,11 +197,14 @@ void ComputationParallel::exchangeVelocityHalosHorizontal() {
     }
 }
 
+// Exchanges velocities between halo-cells in different processes in horizontal direction
 void ComputationParallel::exchangeVelocityHalosVertical() {
     const int uCount = discretization_->uIEnd() - discretization_->uIBegin();
     const int vCount = discretization_->vIEnd() - discretization_->vIBegin();
     auto& send = communicationSendBuffer_;
     auto& receive = communicationReceiveBuffer_;
+
+    // collect values of u to send to the top and receive from the bottom
     send.resize(uCount);
     receive.resize(uCount);
     int index = 0;
@@ -258,11 +212,9 @@ void ComputationParallel::exchangeVelocityHalosVertical() {
         send[index++] = discretization_->u(i, discretization_->nCells()[1] - 1);
     }
 
-    double startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), uCount, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 20,
                  receive.data(), uCount, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 20,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsBottomBoundary()) {
         index = 0;
@@ -271,16 +223,15 @@ void ComputationParallel::exchangeVelocityHalosVertical() {
         }
     }
 
+    // collect values of u to send to the bottom and receive from the top
     index = 0;
     for (int i = discretization_->uIBegin(); i < discretization_->uIEnd(); i++) {
         send[index++] = discretization_->u(i, 0);
     }
 
-    startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), uCount, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 21,
                  receive.data(), uCount, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 21,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsTopBoundary()) {
         index = 0;
@@ -289,6 +240,7 @@ void ComputationParallel::exchangeVelocityHalosVertical() {
         }
     }
 
+    // collect values of v to send to the top and receive from the bottom
     send.resize(vCount);
     receive.resize(vCount);
     index = 0;
@@ -296,11 +248,9 @@ void ComputationParallel::exchangeVelocityHalosVertical() {
         send[index++] = discretization_->v(i, discretization_->nCells()[1] - 1);
     }
 
-    startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), vCount, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 22,
                  receive.data(), vCount, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 22,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsBottomBoundary()) {
         index = 0;
@@ -309,16 +259,15 @@ void ComputationParallel::exchangeVelocityHalosVertical() {
         }
     }
 
+    // collect values of v to send to the bottom and receive from the top
     index = 0;
     for (int i = discretization_->vIBegin(); i < discretization_->vIEnd(); i++) {
         send[index++] = discretization_->v(i, 0);
     }
 
-    startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), vCount, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 23,
                  receive.data(), vCount, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 23,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (!partitioning_->ownPartitionContainsTopBoundary()) {
         index = 0;
@@ -328,6 +277,8 @@ void ComputationParallel::exchangeVelocityHalosVertical() {
     }
 }
 
+// Exchanges preliminary velocities between halo-cells in different processes in horizontal
+// direction. This is only needed for f in horizontal direction
 void ComputationParallel::exchangePreliminaryVelocityHalosHorizontal() {
     const int jBegin = discretization_->uJBegin() + 1;
     const int jEnd = discretization_->uJEnd() - 1;
@@ -342,11 +293,9 @@ void ComputationParallel::exchangePreliminaryVelocityHalosHorizontal() {
         send[index++] = discretization_->f(discretization_->nCells()[0] - 1, j);
     }
 
-    const double startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), count, MPI_DOUBLE, partitioning_->ownRightNeighbour(), 12,
                  receive.data(), count, MPI_DOUBLE, partitioning_->ownLeftNeighbour(), 12,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (partitioning_->ownPartitionContainsLeftBoundary()) {
         return;
@@ -358,6 +307,8 @@ void ComputationParallel::exchangePreliminaryVelocityHalosHorizontal() {
     }
 }
 
+// Exchanges preliminary velocities between halo-cells in different processes in vertical
+// direction. This is only needed for g in vertical direction
 void ComputationParallel::exchangePreliminaryVelocityHalosVertical() {
     const int iBegin = discretization_->vIBegin() + 1;
     const int iEnd = discretization_->vIEnd() - 1;
@@ -372,11 +323,9 @@ void ComputationParallel::exchangePreliminaryVelocityHalosVertical() {
         send[index++] = discretization_->g(i, discretization_->nCells()[1] - 1);
     }
 
-    const double startTime = MPI_Wtime();
     MPI_Sendrecv(send.data(), count, MPI_DOUBLE, partitioning_->ownTopNeighbour(), 13,
                  receive.data(), count, MPI_DOUBLE, partitioning_->ownBottomNeighbour(), 13,
                  MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    partitioning_->DURATION_COMMUNICATION_EXCHANGE += MPI_Wtime() - startTime;
 
     if (partitioning_->ownPartitionContainsBottomBoundary()) {
         return;
@@ -388,6 +337,7 @@ void ComputationParallel::exchangePreliminaryVelocityHalosVertical() {
     }
 }
 
+// Sets dirichlet boundary conditions on the left side
 void ComputationParallel::applyBoundaryValuesLeft() {
     for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
         //  u
@@ -407,6 +357,7 @@ void ComputationParallel::applyBoundaryValuesLeft() {
     }
 }
 
+// Sets dirichlet boundary conditions on the right side
 void ComputationParallel::applyBoundaryValuesRight() {
     for (int j = discretization_->uJBegin(); j < discretization_->uJEnd(); j++) {
         //  u
@@ -426,6 +377,7 @@ void ComputationParallel::applyBoundaryValuesRight() {
     }
 }
 
+// Sets dirichlet boundary conditions on the bottom side
 void ComputationParallel::applyBoundaryValuesBottom() {
     const int iBegin = partitioning_->ownPartitionContainsLeftBoundary()
                            ? discretization_->uIBegin() + 1
@@ -448,6 +400,7 @@ void ComputationParallel::applyBoundaryValuesBottom() {
     }
 }
 
+// Sets dirichlet boundary conditions on the top side
 void ComputationParallel::applyBoundaryValuesTop() {
     const int iBegin = partitioning_->ownPartitionContainsLeftBoundary()
                            ? discretization_->uIBegin() + 1

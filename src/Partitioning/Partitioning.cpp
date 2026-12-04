@@ -17,21 +17,25 @@ void Partitioning::initialize(std::array<int, 2> nCellsGlobal) {
     setupPartitioning();
 }
 
+// Initializes the settings for the current process and its neighbors
 void Partitioning::setupPartitioning() {
     factorizeSubdomains();
 
+    // Calculates the processes own position
     const int nSubdomainsX = nSubdomains_[0];
     const int nSubdomainsY = nSubdomains_[1];
     const int processColumn = ownRankNo_ % nSubdomainsX;
     const int processRow = ownRankNo_ / nSubdomainsX;
     ownRankCoordinate_ = {processColumn, processRow};
 
+    // Calculates the processes neighbors
     partitionNeighbours_[0] = processRow == 0 ? MPI_PROC_NULL : ownRankNo_ - nSubdomainsX;
     partitionNeighbours_[1] = processColumn == 0 ? MPI_PROC_NULL : ownRankNo_ - 1;
     partitionNeighbours_[2] =
         processRow == nSubdomainsY - 1 ? MPI_PROC_NULL : ownRankNo_ + nSubdomainsX;
     partitionNeighbours_[3] = processColumn == nSubdomainsX - 1 ? MPI_PROC_NULL : ownRankNo_ + 1;
 
+    // Calculates the processes cells. If a rest remains this is noticed and calculated as an offset
     const int cellsPerColumn = nCellsGlobal_[0] / nSubdomainsX;
     const int extraCellsX = nCellsGlobal_[0] % nSubdomainsX;
     const int cellsPerRow = nCellsGlobal_[1] / nSubdomainsY;
@@ -43,6 +47,7 @@ void Partitioning::setupPartitioning() {
                    processRow * cellsPerRow + std::min(processRow, extraCellsY)};
 }
 
+// Computes the configuration on subdomains which will produce the lowest communication costs
 void Partitioning::factorizeSubdomains() {
     nSubdomains_ = {1, nRanks_};
     int lowestCost = nCellsGlobal_[0] * (nRanks_ - 1);
