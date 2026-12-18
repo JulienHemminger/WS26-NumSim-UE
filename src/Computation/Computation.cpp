@@ -34,7 +34,7 @@ void Computation::initialize(int argc, char* argv[]) {
 }
 
 void Computation::initializeTrainingRun(int re) {
-    string filename = "../test/0_driven_cavity/input_parameters.txt";
+    std::string filename = "../test/0_driven_cavity/input_parameters.txt";
     settings_.loadFromFile(filename);
     settings_.re = re;
     settings_.printSettings();
