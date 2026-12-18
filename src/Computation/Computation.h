@@ -23,6 +23,10 @@ class Computation {
     //! command line argument
     void initialize(int argc, char* argv[]);
 
+    // initialize the computation object in the default way (lid-driven cavity)
+    // with given reynolds number for generating training output
+    void initializeTrainingRun(int re);
+
     // run the whole simulation until tend
     void runSimulation();
 

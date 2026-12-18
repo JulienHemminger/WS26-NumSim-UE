@@ -5,13 +5,18 @@
 #include "Computation/ComputationParallel.h"
 #include "Settings.h"
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
     // if the number of given command line arguments is only 1 (= the program name), print out usage
     // information and exit
     if (argc == 1) {
         std::cout << "usage: " << argv[0] << " <filename>" << std::endl;
 
         return EXIT_FAILURE;
+    } else if (argc == 2) {
+        std::cout << std::endl;
+        std::cout << "-------------------------------------------------" << std::endl;
+        std::cout << "Running simulation for generating training data ..." << std::endl;
+        generateTrainingData(argc, argv);
     }
     std::cout << std::endl;
     std::cout << "-------------------------------------------------" << std::endl;
@@ -46,4 +51,13 @@ int main(int argc, char *argv[]) {
     std::cout << "-------------------------------------------------" << std::endl;
 
     return EXIT_SUCCESS;
+}
+
+void generateTrainingData(int argc, char* argv[]) {
+    int re = std::stoi(argv[1]);
+    std::cout << "Reynolds number: " << re << std::endl;
+
+    Computation computation = Computation();
+    computation.initializeTrainingRun(re);
+    computation.runSimulation();
 }

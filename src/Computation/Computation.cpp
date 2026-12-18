@@ -33,6 +33,25 @@ void Computation::initialize(int argc, char* argv[]) {
     outputWriterText_ = std::make_unique<OutputWriterText>(discretization_);
 }
 
+void Computation::initializeTrainingRun(int re) {
+    string filename = "../test/0_driven_cavity/input_parameters.txt";
+    settings_.loadFromFile(filename);
+    settings_.re = re;
+    settings_.printSettings();
+
+    for (int i = 0; i < 2; i++) {
+        meshWidth_[i] = settings_.physicalSize[i] / settings_.nCells[i];
+    }
+
+    discretization_ = std::make_shared<DonorCell>(settings_.nCells, meshWidth_, settings_.alpha);
+    pressureSolver_ = std::make_unique<SOR>(discretization_, settings_.epsilon,
+                                            settings_.maximumNumberOfIterations, settings_.omega);
+    dt_ = 0.;
+
+    outputWriterParaview_ = std::make_unique<OutputWriterParaview>(discretization_);
+    outputWriterText_ = std::make_unique<OutputWriterText>(discretization_);
+}
+
 void Computation::runSimulation() {
     double currentTime = 0;
 
