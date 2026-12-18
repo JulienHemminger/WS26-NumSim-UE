@@ -37,6 +37,8 @@ void Computation::initializeTrainingRun(int re) {
     std::string filename = "../test/0_driven_cavity/input_parameters.txt";
     settings_.loadFromFile(filename);
     settings_.re = re;
+    settings_.physicalSize[0] = 1.0;
+    settings_.physicalSize[1] = 1.0;
     settings_.printSettings();
 
     for (int i = 0; i < 2; i++) {
